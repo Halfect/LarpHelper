@@ -143,6 +143,7 @@ namespace LarpHelper
             public bool GameStarted { get; set; }
             public bool GameExited { get; set; }
             public int? GameExitCode { get; set; }
+            public string GameExitCodeError { get; set; }
         }
 
         private static bool HasExited(Process process)
@@ -152,11 +153,62 @@ namespace LarpHelper
             catch (InvalidOperationException) { return false; }
         }
 
-        private static int? ReadExitCode(Process process)
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(IntPtr processHandle, out uint exitCode);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        private static bool HasGameExited(IntPtr queryHandle)
         {
-            try { return process.ExitCode; }
-            catch (System.ComponentModel.Win32Exception) { return null; }
-            catch (InvalidOperationException) { return null; }
+            uint result = WaitForSingleObject(queryHandle, 0);
+            if (result == 0) return true;
+            if (result == 0x102) return false;
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+        }
+
+        private static int? ReadExitCode(IntPtr queryHandle, out string error)
+        {
+            error = "";
+            uint code;
+            if (GetExitCodeProcess(queryHandle, out code)) return unchecked((int)code);
+            error = new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error()).Message;
+            return null;
+        }
+
+        private static Process FindRunningProcess(string processName, out IntPtr queryHandle)
+        {
+            Process selected = null;
+            queryHandle = IntPtr.Zero;
+            Process[] candidates = Process.GetProcessesByName(processName);
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Process candidate = candidates[i];
+                try
+                {
+                    if (selected == null)
+                    {
+                        // Retain a limited query + synchronize handle while the process is alive.
+                        // This works without requesting full control of an elevated game process.
+                        IntPtr handle = OpenProcess(0x1000 | 0x00100000, false, candidate.Id);
+                        if (handle != IntPtr.Zero)
+                        {
+                            selected = candidate;
+                            queryHandle = handle;
+                        }
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception) { }
+                catch (InvalidOperationException) { }
+                if (!object.ReferenceEquals(selected, candidate)) candidate.Dispose();
+            }
+            return selected;
         }
 
         private static void ReportLaunchProgress(Action<LaunchProgress> callback, bool launcherOpen,
@@ -196,10 +248,12 @@ namespace LarpHelper
             using (launcherProcess)
             {
                 Process gameProcess = null;
+                IntPtr gameQueryHandle = IntPtr.Zero;
                 bool gameStarted = false;
                 bool gameExited = false;
                 bool waitingReported = false;
                 int? gameExitCode = null;
+                string gameExitCodeError = "";
                 int waitingPolls = 0;
                 try
                 {
@@ -209,11 +263,9 @@ namespace LarpHelper
                     {
                         if (gameProcess == null)
                         {
-                            Process[] candidates = Process.GetProcessesByName(gameProcessName);
-                            if (candidates.Length > 0)
+                            gameProcess = FindRunningProcess(gameProcessName, out gameQueryHandle);
+                            if (gameProcess != null)
                             {
-                                gameProcess = candidates[0];
-                                for (int i = 1; i < candidates.Length; i++) candidates[i].Dispose();
                                 gameStarted = true;
                                 ReportLaunchProgress(progressChanged, true, true, true, false, null);
                             }
@@ -223,23 +275,32 @@ namespace LarpHelper
                                 ReportLaunchProgress(progressChanged, true, false, false, false, null);
                             }
                         }
-                        else if (HasExited(gameProcess))
+                        else if (HasGameExited(gameQueryHandle))
                         {
                             gameExited = true;
-                            gameExitCode = ReadExitCode(gameProcess);
+                            gameExitCode = ReadExitCode(gameQueryHandle, out gameExitCodeError);
                             ReportLaunchProgress(progressChanged, !HasExited(launcherProcess), true, false, true, gameExitCode);
                             break;
                         }
                         if (!HasExited(launcherProcess)) await Task.Delay(200).ConfigureAwait(true);
                     }
 
-                    if (gameProcess != null && !HasExited(gameProcess))
+                    if (gameProcess == null)
                     {
-                        // Some third-party launchers return immediately. Keep monitoring the game.
-                        ReportLaunchProgress(progressChanged, !HasExited(launcherProcess), true, true, false, null);
-                        await Task.Run(new Action(gameProcess.WaitForExit)).ConfigureAwait(true);
+                        // A fast launcher may have returned between polls. Check once more for
+                        // a still-running game before deciding that no game was observed.
+                        gameProcess = FindRunningProcess(gameProcessName, out gameQueryHandle);
+                        gameStarted = gameProcess != null;
+                    }
+                    if (gameProcess != null && !gameExited)
+                    {
+                        if (!HasGameExited(gameQueryHandle))
+                            ReportLaunchProgress(progressChanged, !HasExited(launcherProcess), true, true, false, null);
+                        uint waitResult = await Task.Run(() => WaitForSingleObject(gameQueryHandle, 0xFFFFFFFF)).ConfigureAwait(true);
+                        if (waitResult != 0)
+                            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
                         gameExited = true;
-                        gameExitCode = ReadExitCode(gameProcess);
+                        gameExitCode = ReadExitCode(gameQueryHandle, out gameExitCodeError);
                         ReportLaunchProgress(progressChanged, !HasExited(launcherProcess), true, false, true, gameExitCode);
                     }
                     await Task.Run(new Action(launcherProcess.WaitForExit)).ConfigureAwait(true);
@@ -248,12 +309,14 @@ namespace LarpHelper
                         ExitCode = launcherProcess.ExitCode,
                         GameStarted = gameStarted,
                         GameExited = gameExited,
-                        GameExitCode = gameExitCode
+                        GameExitCode = gameExitCode,
+                        GameExitCodeError = gameExitCodeError
                     };
                 }
                 finally
                 {
                     if (gameProcess != null) gameProcess.Dispose();
+                    if (gameQueryHandle != IntPtr.Zero) CloseHandle(gameQueryHandle);
                 }
             }
         }
@@ -268,7 +331,7 @@ namespace LarpHelper
         public static bool IsLaunchSuccessful(LauncherResult result)
         {
             return result != null && result.ExitCode == 0 && result.GameStarted && result.GameExited
-                && GetEffectiveExitCode(result) == 0;
+                && result.GameExitCode.HasValue && GetEffectiveExitCode(result) == 0;
         }
 
         public static string TailLines(string text, int maximumLines)

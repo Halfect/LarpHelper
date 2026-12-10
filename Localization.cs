@@ -98,6 +98,7 @@ namespace LarpHelper
             { "gameAlreadyRunning", new[] { "larp.exe is already running. Close the existing game before starting another copy.", "检测到 larp.exe 已在运行。请先关闭现有游戏，避免重复启动。" } },
             { "gameExited", new[] { "The game exited normally.", "游戏已正常退出。" } },
             { "gameNotObserved", new[] { "The launcher returned 0, but no running game process was observed. Review the logs before considering this a successful run.", "启动器返回 0，但未观察到游戏进程运行。需要检查日志，不能据此认定游戏已成功运行。" } },
+            { "gameExitUnknown", new[] { "larp.exe exited, but Windows did not provide its exit code. Review the launcher output and logs; this will not be reported as a normal exit.", "larp.exe 已退出，但 Windows 未能提供其退出码。请检查启动窗口和日志；程序不会将此情况报告为正常退出。" } },
             { "gameFailed", new[] { "Launch failed with code {0}. Review the launcher output and the latest log excerpts in Diagnostics; the code alone may not identify a unique cause.", "启动失败，代码为 {0}。请查看启动窗口及“诊断”中的最新日志摘录；仅凭代码可能无法确定唯一原因。" } },
             { "zipPrompt", new[] { "Create the official diagnostic ZIP now? Review it for personal information before sharing.", "是否现在使用官方命令打包诊断日志？分享前请检查其中是否包含个人信息。" } },
             { "zipSuccess", new[] { "Diagnostic command finished:\r\n{0}", "诊断命令执行完成：\r\n{0}" } },

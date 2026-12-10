@@ -814,9 +814,13 @@ namespace LarpHelper
                             SetStep(5, "failed");
                             SetStatus(I18n.F(update.LauncherOpen ? "gameStoppedOpen" : "gameStopped", ProcessTools.FormatExitCode(update.GameExitCode.Value)));
                         }
-                        else
+                        else if (update.GameExitCode.HasValue)
                         {
                             SetStatus(I18n.T(update.LauncherOpen ? "gameClosedOpen" : "gameClosed"));
+                        }
+                        else
+                        {
+                            SetStatus(I18n.T("gameExitUnknown"));
                         }
                     }
                     else
@@ -826,6 +830,7 @@ namespace LarpHelper
                 });
                 Log("Launcher exit: " + ProcessTools.FormatExitCode(launch.ExitCode));
                 if (launch.GameExitCode.HasValue) Log("larp.exe exit: " + ProcessTools.FormatExitCode(launch.GameExitCode.Value));
+                if (!string.IsNullOrWhiteSpace(launch.GameExitCodeError)) Log("larp.exe exit code unavailable: " + launch.GameExitCodeError);
                 int exitCode = ProcessTools.GetEffectiveExitCode(launch);
                 if (ProcessTools.IsLaunchSuccessful(launch))
                 {
@@ -835,11 +840,14 @@ namespace LarpHelper
                 else
                 {
                     SetStep(5, "failed");
-                    SetStatus(!launch.GameStarted && exitCode == 0 ? I18n.T("gameNotObserved") : I18n.F("gameFailed", ProcessTools.FormatExitCode(exitCode)));
-                    queryBox.Text = ProcessTools.FormatExitCode(exitCode);
+                    string failureMessage = !launch.GameStarted && exitCode == 0 ? I18n.T("gameNotObserved")
+                        : launch.GameExited && !launch.GameExitCode.HasValue ? I18n.T("gameExitUnknown")
+                        : I18n.F("gameFailed", ProcessTools.FormatExitCode(exitCode));
+                    SetStatus(failureMessage);
+                    queryBox.Text = exitCode == 0 && !launch.GameExitCode.HasValue ? "" : ProcessTools.FormatExitCode(exitCode);
                     AnalyzeLatestLogs(queryBox.Text);
                     tabs.SelectedTab = diagnosticsPage;
-                    if (MessageBox.Show(this, I18n.F("gameFailed", ProcessTools.FormatExitCode(exitCode)) + "\r\n\r\n" + I18n.T("zipPrompt"), I18n.T("appName"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                    if (MessageBox.Show(this, failureMessage + "\r\n\r\n" + I18n.T("zipPrompt"), I18n.T("appName"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                         await CreateZipLogs(false);
                 }
             }

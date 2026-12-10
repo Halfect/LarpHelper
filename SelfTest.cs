@@ -43,6 +43,7 @@ namespace LarpHelper
             ProcessTools.LauncherResult cleanExit = new ProcessTools.LauncherResult { ExitCode = 0, GameStarted = true, GameExited = true, GameExitCode = 0 };
             Check(results, "observed clean game and launcher exits succeed", ProcessTools.IsLaunchSuccessful(cleanExit), "game 0, launcher 0");
             Check(results, "zero launcher exit without a game is not success", !ProcessTools.IsLaunchSuccessful(new ProcessTools.LauncherResult { ExitCode = 0 }), "no observed game");
+            Check(results, "unreadable game exit code is not success", !ProcessTools.IsLaunchSuccessful(new ProcessTools.LauncherResult { ExitCode = 0, GameStarted = true, GameExited = true }), "unknown game exit");
             Check(results, "English is the default language", I18n.Current == "en", I18n.Current);
             I18n.SetLanguage("zh-CN");
             Check(results, "Simplified Chinese resources", I18n.T("check") == "仅检查环境", I18n.T("check"));
@@ -148,8 +149,8 @@ namespace LarpHelper
                     if (update.GameRunning) sawRunning = true;
                     if (update.GameExited && update.LauncherOpen) sawExitBeforeLauncherClosed = true;
                 }, false, "lh-probe").GetAwaiter().GetResult();
-                string detail = string.Format("launcher={0}; game={1}; running={2}; early exit={3}",
-                    launch.ExitCode, launch.GameExitCode, sawRunning, sawExitBeforeLauncherClosed);
+                string detail = string.Format("launcher={0}; game={1}; running={2}; early exit={3}; query error={4}",
+                    launch.ExitCode, launch.GameExitCode, sawRunning, sawExitBeforeLauncherClosed, launch.GameExitCodeError);
                 Check(results, "monitor observes the real game process", sawRunning && launch.GameStarted, detail);
                 Check(results, "monitor observes game exit before launcher closes", sawExitBeforeLauncherClosed && launch.GameExited, detail);
                 Check(results, "monitor preserves game failure behind legacy launcher zero",
