@@ -1,0 +1,12 @@
+LarpHelper.exe
+LarpHelper.ico
+Larp/
+Game*/
+data/
+cache/
+logs/
+*.log
+*.zip
+.vs/
+bin/
+obj/

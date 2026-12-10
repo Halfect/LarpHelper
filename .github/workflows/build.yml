@@ -1,0 +1,42 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Decode application icon
+        shell: cmd
+        run: certutil.exe -decode LarpHelper.ico.b64 LarpHelper.ico
+
+      - name: Compile native WinForms EXE
+        shell: cmd
+        run: "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /utf8output /langversion:5 /target:winexe /platform:x64 /optimize+ /win32icon:LarpHelper.ico /win32manifest:app.manifest /out:LarpHelper.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll LarpHelper.cs
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LarpHelper-windows-x64
+          path: LarpHelper.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish initial prerelease
+        if: github.ref == 'refs/heads/main'
+        shell: cmd
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.1.0 >nul 2>&1
+          if errorlevel 1 gh release create v0.1.0 LarpHelper.exe --title "LarpHelper v0.1.0 Test" --notes "First public test build. Read README.md for setup and testing instructions. This prerelease is unsigned and requires your own LarpCity FULL package and game files." --prerelease --target main
