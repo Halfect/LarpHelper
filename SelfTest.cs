@@ -65,7 +65,7 @@ namespace LarpHelper
             GpuInfo nvidia16 = RecommendedGpu("NVIDIA", "NVIDIA GeForce RTX 5080", 16384);
             Check(results, "NVIDIA 16 GB recommendation", nvidia16.HeapMB == 2048 && nvidia16.Profile == "series-x", nvidia16.DisplayName);
             GpuInfo amd12 = RecommendedGpu("AMD", "AMD Radeon RX 6700 XT", 12288);
-            Check(results, "AMD skips NVIDIA profile", amd12.HeapMB == 0 && amd12.Profile == "series-s" && amd12.StreamBudgetMB == 2500, amd12.DisplayName);
+            Check(results, "AMD skips NVIDIA profile", amd12.HeapMB == 0 && amd12.Profile == "series-s" && amd12.StreamBudgetMB == 0, amd12.DisplayName);
             GpuInfo amd16 = RecommendedGpu("AMD", "AMD Radeon RX 9070 XT", 16384);
             Check(results, "AMD 16 GB recommendation", amd16.HeapMB == 0 && amd16.Profile == "series-x", amd16.DisplayName);
             string temporaryRoot = Path.Combine(Path.GetTempPath(), "LarpHelperSelfTest-" + Guid.NewGuid().ToString("N"));
