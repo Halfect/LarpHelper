@@ -305,7 +305,7 @@ namespace LarpHelper
             bool combinedCode = Regex.IsMatch(text, "^(?:exit\\s*:?\\s+)?-?\\d+\\s*\\(\\s*0x[0-9a-fA-F]{1,8}\\s*\\)$", RegexOptions.IgnoreCase);
             int? code = ParseExitCode(text);
             if (combinedCode)
-                return code.HasValue ? Entries.Where(e => e.ExitCode.HasValue && e.ExitCode.Value == code.Value).ToList() : new DiagnosticEntry[0];
+                return code.HasValue ? Entries.Where(e => e.ExitCode.HasValue && e.ExitCode.Value == code.Value).ToArray() : new DiagnosticEntry[0];
             if (code.HasValue)
             {
                 List<DiagnosticEntry> codeMatches = Entries.Where(e => e.ExitCode.HasValue && e.ExitCode.Value == code.Value).ToList();
@@ -344,8 +344,8 @@ namespace LarpHelper
             Match combined = Regex.Match(value, "^(?:exit\\s*:?\\s+)?(-?\\d+)\\s*\\(\\s*0x([0-9a-fA-F]{1,8})\\s*\\)$", RegexOptions.IgnoreCase);
             if (combined.Success)
             {
-                int signed;
-                uint bits;
+                int signed = 0;
+                uint bits = 0;
                 bool valid = int.TryParse(combined.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out signed)
                     && uint.TryParse(combined.Groups[2].Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out bits);
                 return valid && signed == unchecked((int)bits) ? signed : new int?();
