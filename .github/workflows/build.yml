@@ -66,60 +66,53 @@ jobs:
 
       - name: Publish advanced VERSION test release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: pwsh
+        shell: cmd
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          function Test-Release {
-            param([Parameter(Mandatory = $true)][string] $Name)
-            $previousPreference = $ErrorActionPreference
-            try {
-              # An absent release is an expected lookup result, not a step failure.
-              # Do not merge expected native stderr into PowerShell's error stream.
-              $ErrorActionPreference = 'Continue'
-              $null = & gh release view $Name 2>$null
-              return $LASTEXITCODE -eq 0
-            }
-            finally {
-              $ErrorActionPreference = $previousPreference
-            }
-          }
-
-          try {
-            $ErrorActionPreference = 'Stop'
-            $PSNativeCommandUseErrorActionPreference = $false
-            $version = (Get-Content .\VERSION -Raw).Trim()
-            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must contain a semantic version, found: $version" }
-            $tag = "v$version"
-            if (Test-Release -Name $tag) {
-              Write-Host "$tag is already published; leaving its assets unchanged."
-            }
-            else {
-              Write-Host "$tag was not found; creating the prerelease now."
-              $createOutput = @(& gh release create $tag .\LarpHelper.exe --target $env:GITHUB_SHA --title "LarpHelper $tag" --notes "Test build $tag: independent cross-drive runtime/game folders, English and Simplified Chinese UI, NVIDIA/AMD detection, and verified error lookup. Windows compilation and offline self-tests passed; player hardware testing is still required. This unsigned prerelease requires your own matching LarpCity FULL package and legally obtained game files." --prerelease 2>&1)
-              $createExit = $LASTEXITCODE
-              $createOutput | ForEach-Object { Write-Host $_.ToString() }
-              if ($createExit -ne 0) {
-                $createOutput | ForEach-Object { Write-Host "::error::$($_.ToString())" }
-                throw "Failed to create $tag; the previous release has not been removed."
-              }
-              if (-not (Test-Release -Name $tag)) { throw "$tag could not be verified after creation." }
-            }
-            if ($tag -eq 'v0.2.0' -and (Test-Release -Name 'v0.1.0')) {
-              $deleteOutput = @(& gh release delete v0.1.0 --yes --cleanup-tag 2>&1)
-              $deleteExit = $LASTEXITCODE
-              $deleteOutput | ForEach-Object { Write-Host $_.ToString() }
-              if ($deleteExit -ne 0) {
-                $deleteOutput | ForEach-Object { Write-Host "::error::$($_.ToString())" }
-                throw "v0.2.0 was published, but the old v0.1.0 release could not be removed."
-              }
-              if (Test-Release -Name 'v0.1.0') { throw 'The old v0.1.0 release is still visible after deletion.' }
-            }
-            Write-Host "Release publication and verification completed for $tag."
-            exit 0
-          }
-          catch {
-            Write-Host "::error::$($_.Exception.Message)"
-            Write-Host "::error::$($_.ScriptStackTrace)"
-            exit 1
-          }
+          setlocal EnableExtensions DisableDelayedExpansion
+          set "VERSION="
+          set /p VERSION=<VERSION
+          if not defined VERSION (
+            echo ::error::VERSION is empty or cannot be read. 1>&2
+            exit /b 1
+          )
+          echo(%VERSION%| findstr /r /x "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" >nul
+          if errorlevel 1 (
+            echo ::error::VERSION must contain a semantic version, found: %VERSION% 1>&2
+            exit /b 1
+          )
+          set "TAG=v%VERSION%"
+          gh release view "%TAG%" >nul 2>&1
+          if errorlevel 1 (
+            echo %TAG% was not found; creating the prerelease now.
+            gh release create "%TAG%" ".\LarpHelper.exe" --target "%GITHUB_SHA%" --title "LarpHelper %TAG%" --notes "Test build %TAG%: independent cross-drive runtime/game folders, English and Simplified Chinese UI, NVIDIA/AMD detection, pre-launch PE inspection, real process monitoring, and verified error lookup. Windows compilation and offline self-tests passed; player hardware testing is still required. This unsigned prerelease requires your own matching LarpCity FULL package and legally obtained game files." --prerelease
+            if errorlevel 1 (
+              echo ::error::Failed to create %TAG%; the previous release has not been removed. 1>&2
+              exit /b 1
+            )
+          ) else (
+            echo %TAG% is already published; leaving its assets unchanged.
+          )
+          gh release view "%TAG%" >nul 2>&1
+          if errorlevel 1 (
+            echo ::error::%TAG% could not be verified after creation. 1>&2
+            exit /b 1
+          )
+          if /i "%TAG%"=="v0.2.0" (
+            gh release view v0.1.0 >nul 2>&1
+            if not errorlevel 1 (
+              gh release delete v0.1.0 --yes --cleanup-tag
+              if errorlevel 1 (
+                echo ::error::v0.2.0 was published, but the old v0.1.0 release could not be removed. 1>&2
+                exit /b 1
+              )
+              gh release view v0.1.0 >nul 2>&1
+              if not errorlevel 1 (
+                echo ::error::The old v0.1.0 release is still visible after deletion. 1>&2
+                exit /b 1
+              )
+            )
+          )
+          echo Release publication and verification completed for %TAG%.
+          exit /b 0

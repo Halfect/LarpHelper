@@ -32,7 +32,17 @@ namespace LarpHelper
             ExpectLookup(results, "offset inside log", "example.dll+0x29defb1", "corrupt-rpf");
             ExpectLookup(results, "WaterTarget log fragment", "WaterTarget: no host copy of the texture; stopping", "intentional-abort");
             ExpectLookup(results, "unknown code stays unknown", "-12345", null);
+            ExpectLookup(results, "malformed PE import directory", "Error: malformed image: Invalid import data dir virtual address", "malformed-image-import");
+            ExpectLookup(results, "decimal console interruption", "-1073741510", "console-control-exit");
+            ExpectLookup(results, "hex console interruption", "0xC000013A", "console-control-exit");
             Check(results, "signed hexadecimal formatting", ProcessTools.FormatExitCode(-2005270523) == "-2005270523 (0x887A0005)", ProcessTools.FormatExitCode(-2005270523));
+            string tail = ProcessTools.TailLines("\u001b[32mINFO\u001b[0m\r\nfirst\r\nsecond\r\nthird", 2);
+            Check(results, "log excerpts keep recent lines and remove ANSI", tail == "second" + Environment.NewLine + "third" && tail.IndexOf('\u001b') < 0, tail);
+            ProcessTools.LauncherResult maskedFailure = new ProcessTools.LauncherResult { ExitCode = 0, GameStarted = true, GameExited = true, GameExitCode = 1 };
+            Check(results, "real game failure overrides a zero launcher exit", ProcessTools.GetEffectiveExitCode(maskedFailure) == 1 && !ProcessTools.IsLaunchSuccessful(maskedFailure), ProcessTools.GetEffectiveExitCode(maskedFailure).ToString());
+            ProcessTools.LauncherResult cleanExit = new ProcessTools.LauncherResult { ExitCode = 0, GameStarted = true, GameExited = true, GameExitCode = 0 };
+            Check(results, "observed clean game and launcher exits succeed", ProcessTools.IsLaunchSuccessful(cleanExit), "game 0, launcher 0");
+            Check(results, "zero launcher exit without a game is not success", !ProcessTools.IsLaunchSuccessful(new ProcessTools.LauncherResult { ExitCode = 0 }), "no observed game");
             Check(results, "English is the default language", I18n.Current == "en", I18n.Current);
             I18n.SetLanguage("zh-CN");
             Check(results, "Simplified Chinese resources", I18n.T("check") == "仅检查环境", I18n.T("check"));
@@ -95,6 +105,7 @@ namespace LarpHelper
             {
                 try { if (Directory.Exists(temporaryRoot)) Directory.Delete(temporaryRoot, true); } catch { }
             }
+            TestLauncherMonitoring(results);
             try
             {
                 List<GpuInfo> adapters = HardwareScanner.DetectGpus();
@@ -113,6 +124,46 @@ namespace LarpHelper
             File.WriteAllText(fullPath, new JavaScriptSerializer().Serialize(results), new UTF8Encoding(false));
             foreach (SelfTestResult result in results) if (!result.Passed) return 1;
             return 0;
+        }
+
+        private static void TestLauncherMonitoring(List<SelfTestResult> results)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "LarpHelperLauncher-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(root);
+                string systemCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+                File.Copy(systemCmd, Path.Combine(root, "lh-probe.exe"), true);
+                string script = Path.Combine(root, "series-s.cmd");
+                string batch = "@echo off\r\n"
+                    + "\"%~dp0lh-probe.exe\" /d /c \"ping 127.0.0.1 -n 3 >nul & exit 1\"\r\n"
+                    + "set \"RC=%ERRORLEVEL%\"\r\n"
+                    + "\"%COMSPEC%\" /d /c \"ping 127.0.0.1 -n 3 >nul\"\r\n"
+                    + "exit /b 0\r\n";
+                File.WriteAllText(script, batch, Encoding.ASCII);
+                bool sawRunning = false;
+                bool sawExitBeforeLauncherClosed = false;
+                ProcessTools.LauncherResult launch = ProcessTools.RunLauncherAsync(script, root, update =>
+                {
+                    if (update.GameRunning) sawRunning = true;
+                    if (update.GameExited && update.LauncherOpen) sawExitBeforeLauncherClosed = true;
+                }, false, "lh-probe").GetAwaiter().GetResult();
+                string detail = string.Format("launcher={0}; game={1}; running={2}; early exit={3}",
+                    launch.ExitCode, launch.GameExitCode, sawRunning, sawExitBeforeLauncherClosed);
+                Check(results, "monitor observes the real game process", sawRunning && launch.GameStarted, detail);
+                Check(results, "monitor observes game exit before launcher closes", sawExitBeforeLauncherClosed && launch.GameExited, detail);
+                Check(results, "monitor preserves game failure behind legacy launcher zero",
+                    launch.ExitCode == 0 && launch.GameExitCode.HasValue && launch.GameExitCode.Value == 1
+                    && ProcessTools.GetEffectiveExitCode(launch) == 1 && !ProcessTools.IsLaunchSuccessful(launch), detail);
+            }
+            catch (Exception ex)
+            {
+                Check(results, "simulated launcher process monitoring", false, ex.GetType().Name + ": " + ex.Message);
+            }
+            finally
+            {
+                try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { }
+            }
         }
 
         private static GpuInfo RecommendedGpu(string vendor, string name, int vramMB)

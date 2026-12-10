@@ -58,6 +58,20 @@ namespace LarpHelper
             return entry;
         }
 
+        private static DiagnosticEntry AddWithSource(string id, int? code, string hex, string offset, string titleEn, string titleZh,
+            string causeEn, string causeZh, string[] stepsEn, string[] stepsZh, string sourceUrl, params string[] aliases)
+        {
+            DiagnosticEntry entry = new DiagnosticEntry
+            {
+                Id = id, ExitCode = code, Hex = hex, Offset = offset,
+                TitleEn = titleEn, TitleZh = titleZh, CauseEn = causeEn, CauseZh = causeZh,
+                StepsEn = stepsEn, StepsZh = stepsZh, SourceUrl = sourceUrl,
+                Aliases = aliases ?? new string[0]
+            };
+            Entries.Add(entry);
+            return entry;
+        }
+
         private static List<DiagnosticEntry> BuildEntries()
         {
             List<DiagnosticEntry> list = new List<DiagnosticEntry>();
@@ -291,6 +305,38 @@ namespace LarpHelper
                     "继续查看随后的 0x887A0005 移除原因及 play.log 上下文。",
                     "可设置 LARP_D3D12_DRED=1 做一次诊断运行；问题复现时提交 zip-logs。"
                 }, "no breadcrumbs", "0x887A0004");
+
+            AddWithSource("malformed-image-import", null, null, null,
+                "PE import directory cannot be read", "PE 导入目录无法读取",
+                "Larp's PE parser cannot map an import-directory virtual address to valid section data. This happens before graphics or shader initialization. The error alone does not distinguish a damaged or modified executable from a parser compatibility issue.",
+                "Larp 的 PE 解析器无法将导入目录虚拟地址映射到有效文件区段。此错误发生在显卡和着色器初始化之前，仅凭该错误无法区分文件损坏、文件被修改或解析器兼容性问题。",
+                new[] {
+                    "Run larp.exe inspect with the full path to game_scarlett_master.exe from the Larp folder. This is an official read-only check.",
+                    "If inspect returns the same error, restore an original, unmodified executable for the supported game version from your own complete backup and inspect it again.",
+                    "If the game executable passes, keep that output and collect zip-logs to investigate other PE files. Do not manually replace Windows system DLLs.",
+                    "Do not use shader-cache deletion or NVIDIA heap changes as a fix for this PE parsing error."
+                },
+                new[] {
+                    "在 Larp 目录运行 larp.exe inspect，并传入 game_scarlett_master.exe 的完整路径。这是官方只读检查。",
+                    "如果 inspect 返回相同错误，请从自己的完整原始备份恢复受支持版本、未经修改的游戏主程序，然后重新检查。",
+                    "如果游戏主程序通过检查，请保留输出并打包 zip-logs，继续排查其他 PE 文件。不要手工替换 Windows 系统 DLL。",
+                    "不要把清理着色器缓存或修改 NVIDIA Heap 当作 PE 解析错误的修复方法。"
+                }, "https://github.com/larpcity/larp/blob/v1.3.0/crates/larp-pe/src/image.rs", "Invalid import data dir virtual address", "malformed image");
+
+            AddWithSource("console-control-exit", -1073741510, "0xC000013A", null,
+                "Console session interrupted", "控制台会话被中止",
+                "Windows defines this as STATUS_CONTROL_C_EXIT. It commonly follows Ctrl+C, closing a console, or external termination. It is not a specific GPU or game crash diagnosis.",
+                "Windows 将此代码定义为 STATUS_CONTROL_C_EXIT，常见于 Ctrl+C、关闭控制台或外部结束进程，不是特定的显卡或游戏崩溃诊断。",
+                new[] {
+                    "If the console was intentionally interrupted or closed, this code alone does not imply that game files need repair.",
+                    "If nobody interrupted it, identify what closed the console and inspect earlier play.log and crashes.log entries before changing GPU settings.",
+                    "Use timestamps to distinguish this event from an earlier exit 1 or another error code."
+                },
+                new[] {
+                    "如果是有意中止或关闭控制台，仅凭此代码不说明需要修复游戏文件。",
+                    "如果无人中止，请查明控制台被关闭的原因，并先检查 play.log 与 crashes.log 中更早的错误，再调整显卡设置。",
+                    "通过时间戳区分此事件与更早的 exit 1 或其他错误代码。"
+                }, "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55", "STATUS_CONTROL_C_EXIT", "Application Exit by CTRL+C");
             return list;
         }
 

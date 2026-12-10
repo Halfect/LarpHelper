@@ -646,6 +646,13 @@ namespace LarpHelper
 
         private async Task ApplyNvidiaWithElevation(int heapMB)
         {
+            if (ProcessTools.IsAdministrator())
+            {
+                ProcessResult direct = await ProcessTools.RunCaptureAsync(Path.Combine(larpRoot, "bin", "larp.exe"), "--lang en nv-profile --mb " + heapMB, larpRoot);
+                if (!string.IsNullOrWhiteSpace(direct.Output)) Log(direct.Output);
+                if (direct.ExitCode != 0) throw new InvalidOperationException(I18n.F("adminFailed", direct.ExitCode));
+                return;
+            }
             Log(I18n.T("adminRequired"));
             SetStatus(I18n.T("adminRequired"));
             AdminState state = new AdminState { LarpRoot = larpRoot, HeapMB = heapMB, Language = I18n.Current };
@@ -695,6 +702,10 @@ namespace LarpHelper
                 if (string.IsNullOrEmpty(gameDir)) gameDir = ProcessTools.ReadGameDir(larpRoot);
                 if (string.IsNullOrEmpty(gameDir)) throw new InvalidOperationException(I18n.T("missingGame"));
                 ValidateGame(gameDir);
+                string gameExe = Path.Combine(gameDir, "game_scarlett_master.exe");
+                ProcessResult imageCheck = await ProcessTools.RunCaptureAsync(Path.Combine(larpRoot, "bin", "larp.exe"), "--lang en inspect \"" + gameExe + "\"", larpRoot);
+                if (imageCheck.ExitCode != 0) throw new InvalidOperationException(I18n.F("gameImageInvalid", imageCheck.Output));
+                Log(I18n.T("gameImageVerified"));
                 gameBox.Text = gameDir;
                 SetStep(1, "done");
 
@@ -754,7 +765,6 @@ namespace LarpHelper
                     return;
                 }
 
-                if (ProcessTools.IsAdministrator()) throw new InvalidOperationException(I18n.T("restartNormal"));
                 SetStep(4, "running");
                 string heapText = gpu.Vendor == "NVIDIA" ? I18n.F("nvCurrent", currentHeap == 0 ? "512/default" : currentHeap.ToString(), gpu.HeapMB) : I18n.T("amdNoNv");
                 string summary = I18n.F("confirmSummary", gpu.Name, gpu.VramMB, packageInfo.DisplayName, gameDir, planBox.Text, heapText);
@@ -788,11 +798,36 @@ namespace LarpHelper
                 if (Process.GetProcessesByName("larp").Length > 0) throw new InvalidOperationException(I18n.T("gameAlreadyRunning"));
                 string launcherName = gpu.Profile + ".cmd";
                 string launcher = Path.Combine(larpRoot, launcherName);
-                SetStatus(I18n.F("gameRunning", launcherName));
-                Log(I18n.F("gameRunning", launcherName));
-                int exitCode = await ProcessTools.RunLauncherAsync(launcher, larpRoot);
-                Log("Exit: " + ProcessTools.FormatExitCode(exitCode));
-                if (exitCode == 0)
+                SetStatus(I18n.F("launcherOpened", launcherName));
+                Log(I18n.F("launcherOpened", launcherName));
+                ProcessTools.LauncherResult launch = await ProcessTools.RunLauncherAsync(launcher, larpRoot, update =>
+                {
+                    if (update.GameRunning)
+                    {
+                        SetStatus(I18n.F("gameRunning", launcherName));
+                        Log(I18n.F("gameRunning", launcherName));
+                    }
+                    else if (update.GameExited)
+                    {
+                        if (update.GameExitCode.HasValue && update.GameExitCode.Value != 0)
+                        {
+                            SetStep(5, "failed");
+                            SetStatus(I18n.F(update.LauncherOpen ? "gameStoppedOpen" : "gameStopped", ProcessTools.FormatExitCode(update.GameExitCode.Value)));
+                        }
+                        else
+                        {
+                            SetStatus(I18n.T(update.LauncherOpen ? "gameClosedOpen" : "gameClosed"));
+                        }
+                    }
+                    else
+                    {
+                        SetStatus(I18n.T("launcherNoGame"));
+                    }
+                });
+                Log("Launcher exit: " + ProcessTools.FormatExitCode(launch.ExitCode));
+                if (launch.GameExitCode.HasValue) Log("larp.exe exit: " + ProcessTools.FormatExitCode(launch.GameExitCode.Value));
+                int exitCode = ProcessTools.GetEffectiveExitCode(launch);
+                if (ProcessTools.IsLaunchSuccessful(launch))
                 {
                     SetStep(5, "done");
                     SetStatus(I18n.T("gameExited"));
@@ -800,9 +835,9 @@ namespace LarpHelper
                 else
                 {
                     SetStep(5, "failed");
-                    SetStatus(I18n.F("gameFailed", ProcessTools.FormatExitCode(exitCode)));
+                    SetStatus(!launch.GameStarted && exitCode == 0 ? I18n.T("gameNotObserved") : I18n.F("gameFailed", ProcessTools.FormatExitCode(exitCode)));
                     queryBox.Text = ProcessTools.FormatExitCode(exitCode);
-                    SearchDiagnostics();
+                    AnalyzeLatestLogs(queryBox.Text);
                     tabs.SelectedTab = diagnosticsPage;
                     if (MessageBox.Show(this, I18n.F("gameFailed", ProcessTools.FormatExitCode(exitCode)) + "\r\n\r\n" + I18n.T("zipPrompt"), I18n.T("appName"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                         await CreateZipLogs(false);
@@ -829,7 +864,7 @@ namespace LarpHelper
             RenderEntries(DiagnosticsCatalog.Lookup(queryBox.Text), null);
         }
 
-        private void AnalyzeLatestLogs()
+        private void AnalyzeLatestLogs(string additionalEvidence = null)
         {
             try
             {
@@ -838,8 +873,19 @@ namespace LarpHelper
                     throw new InvalidOperationException(I18n.T("logsMissing"));
                 string play = ProcessTools.ReadTextTail(Path.Combine(root, "logs", "play.log"), 1048576);
                 string crash = ProcessTools.ReadTextTail(Path.Combine(root, "data", "7952987A", "crashes.log"), 1048576);
-                IList<DiagnosticEntry> entries = DiagnosticsCatalog.AnalyzeText(play + "\r\n" + crash);
+                IList<DiagnosticEntry> entries = DiagnosticsCatalog.AnalyzeText(play + "\r\n" + crash + "\r\n" + (additionalEvidence ?? ""));
                 RenderEntries(entries, entries.Count > 0 ? I18n.T("logMatches") : I18n.T("noLogMatches"));
+                StringBuilder excerpts = new StringBuilder();
+                if (!string.IsNullOrWhiteSpace(play))
+                    excerpts.AppendLine(I18n.T("recentPlayLog")).AppendLine(ProcessTools.TailLines(play, 80)).AppendLine();
+                if (!string.IsNullOrWhiteSpace(crash))
+                    excerpts.AppendLine(I18n.T("recentCrashLog")).AppendLine(ProcessTools.TailLines(crash, 60));
+                if (excerpts.Length > 0)
+                {
+                    resultBox.AppendText(Environment.NewLine + excerpts.ToString());
+                    resultBox.SelectionStart = 0;
+                    resultBox.ScrollToCaret();
+                }
             }
             catch (Exception ex) { ProcessTools.ShowError(this, ex.Message); }
         }
