@@ -71,20 +71,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
           $version = (Get-Content .\VERSION -Raw).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must contain a semantic version, found: $version" }
           $tag = "v$version"
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
+          & gh release view $tag *> $null
+          $alreadyPublished = $LASTEXITCODE -eq 0
+          if ($alreadyPublished) {
             Write-Host "$tag is already published; leaving its assets unchanged."
-            exit 0
           }
-          gh release create $tag .\LarpHelper.exe --target $env:GITHUB_SHA --title "LarpHelper $tag" --notes "Test build $tag: independent cross-drive runtime/game folders, English and Simplified Chinese UI, NVIDIA/AMD detection, and verified error lookup. Windows compilation and offline self-tests passed; player hardware testing is still required. This unsigned prerelease requires your own matching LarpCity FULL package and legally obtained game files." --prerelease
-          if ($LASTEXITCODE -ne 0) { throw "Failed to create $tag; the previous release has not been removed." }
+          else {
+            $createOutput = @(& gh release create $tag .\LarpHelper.exe --target $env:GITHUB_SHA --title "LarpHelper $tag" --notes "Test build $tag: independent cross-drive runtime/game folders, English and Simplified Chinese UI, NVIDIA/AMD detection, and verified error lookup. Windows compilation and offline self-tests passed; player hardware testing is still required. This unsigned prerelease requires your own matching LarpCity FULL package and legally obtained game files." --prerelease 2>&1)
+            $createExit = $LASTEXITCODE
+            $createOutput | ForEach-Object { Write-Host $_ }
+            if ($createExit -ne 0) {
+              $createOutput | ForEach-Object { Write-Host "::error::$($_)" }
+              throw "Failed to create $tag; the previous release has not been removed."
+            }
+          }
           if ($tag -eq 'v0.2.0') {
-            gh release view v0.1.0 *> $null
+            & gh release view v0.1.0 *> $null
             if ($LASTEXITCODE -eq 0) {
-              gh release delete v0.1.0 --yes --cleanup-tag
-              if ($LASTEXITCODE -ne 0) { throw "v0.2.0 was published, but the old v0.1.0 release could not be removed." }
+              $deleteOutput = @(& gh release delete v0.1.0 --yes --cleanup-tag 2>&1)
+              $deleteExit = $LASTEXITCODE
+              $deleteOutput | ForEach-Object { Write-Host $_ }
+              if ($deleteExit -ne 0) {
+                $deleteOutput | ForEach-Object { Write-Host "::error::$($_)" }
+                throw "v0.2.0 was published, but the old v0.1.0 release could not be removed."
+              }
             }
           }
