@@ -1,85 +1,137 @@
-# LarpHelper v0.1.0 测试版
+# LarpHelper
 
-一个面向 Windows 10／11 x64 的原生 WinForms 图形界面工具，用于检查并配置 [LarpCity](https://github.com/larpcity/larp) 运行环境，然后启动游戏。
+An independent, single-EXE Windows helper for configuring and diagnosing a legally obtained game installation with the [LarpCity](https://github.com/larpcity/larp) runtime. It is **not an official LarpCity project** and does not include the runtime, game files, saves, or proprietary assets.
 
-**这是第一版公开测试程序，不是 LarpCity 官方项目。当前重点是验证不同电脑上的编译、环境检测、配置和启动流程。**
+> **Current version:** v0.2.0 test release. The Windows build workflow compiles the EXE and runs its offline self-tests before publishing. NVIDIA/AMD player hardware testing is still required; the EXE is unsigned.
 
-## 功能
+简体中文说明见下文。
 
-- 图形界面显示六个流程步骤、当前状态和操作日志；
-- 检查全英文路径和固定同级目录结构；
-- 检查 FULL 运行包、游戏 EXE、RPF 和纹理数据库；
-- 检测 NVIDIA 显卡与显存，其他显卡可手动选择；
-- 查询、修改并复查 NVIDIA Shader Heap；
-- 请求一次管理员权限，并以管理员权限启动 Series S／X；
-- 游戏异常退出时显示退出代码，并可打包诊断日志；
-- “仅检查环境”模式不修改配置、不提权、不启动游戏。
+## What this version changes
 
-## 下载与测试
+- English is the default interface language. Use the language selector in the upper-right corner to switch to 简体中文; the selection and folder choices are remembered.
+- The helper EXE, Larp runtime, and game folder **do not need to be together**. Select the runtime and game folders independently.
+- Only the selected runtime and game paths must be short, local, visible-ASCII paths. The helper's own location is not restricted.
+- NVIDIA and AMD adapters are enumerated through 64-bit DXGI dedicated-memory values. An unreliable WMI fallback is never used to guess a configuration.
+- The runtime channel is checked against `BUILD.txt` and the known v1.3.0 NVIDIA/AMD hashes. Unknown packages produce a warning and require confirmation rather than a guessed channel.
+- The six documented exit codes, documented crash offsets, and selected log symptoms open bilingual, source-linked guidance. Unknown codes remain unknown.
+- Automatic Larp updates are **not** included in this version.
 
-从 Releases 下载由 GitHub Actions 在 Windows 环境构建的 `LarpHelper.exe`。程序没有数字签名，Windows SmartScreen 可能提示；测试前可以核对本仓库源码和构建工作流。
+## Requirements
 
-准备：
+1. 64-bit Windows 10 or Windows 11.
+2. A matching official LarpCity **FULL** Windows package for the GPU channel — not a source-code archive or an UPDATE-only package.
+3. Your own complete, unpacked game files, including `game_scarlett_master.exe`, the RPF archives, and `data\ttdb\graphics\ttdb_graphics.ttpf` (exactly 34,411,776 bytes).
+4. Local runtime and game paths containing visible ASCII characters only, each shorter than 240 characters. UNC and network paths are rejected. Spaces are allowed.
+5. Microsoft's Visual C++ 2015–2022 x64 runtime if the checker reports it missing.
 
-1. 64 位 Windows 10 或 Windows 11；
-2. 对应显卡的 LarpCity **FULL** 运行包；
-3. 自己合法持有并已解包的游戏文件；
-4. 所有目录使用纯英文路径。
-
-按下面的结构放置：
+Example layouts are flexible:
 
 ```text
-D:\LarpGame\
-├── LarpHelper.exe
-├── Larp\
-│   ├── configure.cmd
-│   ├── series-s.cmd
-│   ├── series-x.cmd
-│   └── bin\
-└── YourGameFolder\
-    ├── game_scarlett_master.exe
-    ├── common.rpf
-    └── data\
+D:\Tools\LarpHelper.exe
+E:\LarpCity\Larp\
+F:\Games\My Game\
 ```
 
-测试步骤：
+The FULL runtime must retain its original structure, including `configure.cmd`, `series-s.cmd`, `series-x.cmd`, `options.ini`, `bin\larp.exe`, `bin\shader-replace`, `bin\dlss`, `bin\fsr`, and `bin\D3D12`.
 
-1. 双击 `LarpHelper.exe`；
-2. 先点击“仅检查环境”，确认路径和文件检测情况；
-3. 返回后点击“开始配置并启动”；
-4. 未配置时，在官方 `configure.cmd` 窗口中选择游戏目录；
-5. 确认推荐方案并允许 UAC；
-6. 首次启动等待着色器编译到 100%。
+## Use
 
-**程序不包含 Larp 运行包、游戏文件或任何存档。不要把游戏文件提交到本仓库。**
+1. Start `LarpHelper.exe` normally, **not as administrator**.
+2. Choose the Larp runtime and game folders independently. Selecting the runtime's parent folder is also supported.
+3. Click **Check environment only** first. This reads the runtime, game files, hardware, and NVIDIA profile without changing configuration, requesting elevation, or launching the game.
+4. On a multi-GPU system, the recommended discrete NVIDIA/AMD adapter is selected. After a check, another detected adapter can be selected and is retained on the next run. This choice is a recommendation, not proof of the adapter Windows will ultimately use.
+5. Review the detected VRAM, runtime channel, launch plan, and system report. Then click **Configure & launch** and confirm the summary.
+6. The helper backs up an existing `game-dir.txt`, writes the selected game path as UTF-8 without BOM, and reads it back for verification. It does not require moving either folder or opening `configure.cmd`.
+7. Wait for first-time shader compilation to reach 100%. Do not clear the cache merely because compilation takes time.
 
-## 本地构建
+### GPU recommendations
 
-一般测试者不需要构建。需要自行构建时，在 Windows 10／11 x64 上双击：
+These are the official LarpCity v1.3.0 starting points, not guarantees for every machine.
+
+| Dedicated VRAM | NVIDIA Shader Heap | AMD `nv-profile` | Launcher | Troubleshooting budget if needed |
+|---|---:|---|---|---|
+| 6 GB (tight) | 1024 MiB | Not applicable | Series S | 1500 |
+| 8–10 GB | 1024 MiB | Not applicable | Series S | 2500 |
+| 12 GB | 2048 MiB | Not applicable | Series S | 3000 only if Series X is deliberately used |
+| 16 GB+ | 2048 MiB | Not applicable | Series X | Default |
+
+- NVIDIA: the helper queries the current heap without elevation. If a change is needed, a separate one-time UAC task runs the official `larp.exe nv-profile --mb 1024|2048` command and then queries it again.
+- AMD: `nv-profile` is never run. Use the matching AMD runtime package and the VRAM-appropriate launcher.
+- Unsupported hardware is not hidden by forcing an environment switch. Intel Arc requires a separate official test path; integrated graphics and older GPUs without the required DXR / Shader Model features are not treated as supported substitutes.
+- If the whole helper was manually started as administrator, formal configuration stops and asks for a normal restart. This prevents the game from inheriting elevation.
+
+The game always starts through the original `series-s.cmd` or `series-x.cmd` with the normal user token. The helper does not modify PowerShell execution policy or create scheduled tasks.
+
+## Error lookup and logs
+
+Open **Error lookup** to enter a decimal code, hexadecimal code, crash offset such as `+0x3e42541`, or a log fragment. The built-in knowledge base is tied to the official LarpCity **v1.3.0** documentation, not a live update service.
+
+Covered exit codes:
+
+- `-2005270523` / `0x887A0005`
+- `-2005270522` / `0x887A0006`
+- `-1073741819` / `0xC0000005`
+- `-1073740791` / `0xC0000409`
+- `78` / `0x4E`
+- `-2147483645` / `0x80000003`
+
+Covered offsets include `3e42541`, `247af2d`, `2219650`, `2237178`, `2237320`, `1ce6e13`, `29defb1`, `4dcbc9d`, `2215c35`, and `23cf683`. A generic access violation or engine breakpoint is never treated as proof of a specific cause. The AMD compiler workaround applies only when the evidence names `amdxc64.dll`; the helper never deletes cache automatically.
+
+**Analyze latest logs** reads the tail of `logs\play.log` and `data\7952987A\crashes.log` without modifying them and retains multiple verified clues from the same text. **Create diagnostic ZIP** calls the official `zip-logs` command. Review the resulting archive for personal information before sharing it.
+
+## Privacy and safety boundaries
+
+- No automatic downloads, driver installation, runtime updates, or game-file installation.
+- No automatic deletion of cache, `data`, settings, or saves.
+- No game files or saves are uploaded by the helper.
+- Language and selected paths are stored in `%LOCALAPPDATA%\LarpHelper\settings.json`.
+- Activity logs from configuration runs are stored under `%LOCALAPPDATA%\LarpHelper\Logs`.
+- External links are limited to HTTPS documentation URLs. The diagnostic archive is created locally by the official command and is shared only if the user chooses to share it.
+- The EXE is unsigned, so Windows SmartScreen may warn. Review the source and build workflow before testing.
+
+## Build on Windows
+
+Players need only `LarpHelper.exe`. Developers can run:
 
 ```bat
 Build-LarpHelper.cmd
 ```
 
-构建脚本使用 .NET Framework 自带的 C# 编译器，并将图标和权限清单嵌入 EXE。构建成功后，玩家只需要 `LarpHelper.exe`。
+The script uses the .NET Framework 4.x C# compiler included with 64-bit Windows, targets C# 5 / x64, and embeds the supplied icon and `asInvoker` manifest. It does not require Python, Node.js, a downloaded .NET SDK, or a separate player installer.
 
-## 反馈
+The GitHub Actions workflow compiles on Windows and then runs:
 
-提交 Issue 时请附上：
+```powershell
+Start-Process -FilePath .\LarpHelper.exe -ArgumentList '/self-test:selftest.json' -Wait -PassThru
+```
 
-- Windows 版本；
-- NVIDIA／AMD 显卡型号与显存；
-- LarpCity 版本；
-- 停在哪一个步骤；
-- 界面显示的错误和退出代码；
-- 必要时提供日志，但请先检查并遮盖个人路径等信息。
+The self-tests cover code conversion and aliases, unknown-code handling, bilingual resources, GPU recommendation rules, DXGI descriptor layout, path validation, and isolated `game-dir.txt` backup/write verification. They do **not** modify an NVIDIA driver profile or launch a game. Passing self-tests is not a substitute for real NVIDIA/AMD player testing. Version tags alone trigger a prerelease; ordinary development pushes do not publish a release.
 
-建议先测试“仅检查环境”，再测试正式配置和启动。不同硬件、驱动和 LarpCity 版本的结果可能不同。
+## 简体中文
 
-## 安全边界
+这是一个独立的 Windows 单文件配置与诊断工具，不是 LarpCity 官方项目，不包含运行包、游戏文件或存档。
 
-- 不自动下载或安装驱动、运行库、游戏文件；
-- 不删除 `cache`、`data` 或存档；
-- 不修改系统 PowerShell 执行策略；
-- 只有必要的 NVIDIA 修改和游戏启动需要管理员权限；
-- 图标由项目提供者提供。
+### 当前版本的使用方式
+
+1. 正常双击 `LarpHelper.exe`，不要对整个助手使用管理员权限。
+2. 首次默认英文，在右上角可切换简体中文；语言与目录选择会被记住。
+3. 分别选择 Larp 运行包和游戏目录。助手 EXE、`Larp\` 和游戏目录可以位于不同磁盘，不再要求三者同级。
+4. 运行包与游戏目录必须为本机可见英文路径，支持空格，不支持中文、UNC 或网络路径。助手自身所在路径不受此限制。
+5. 先点击“仅检查环境”。该模式不修改配置、不申请管理员权限、不启动游戏。
+6. 核对显卡、显存、运行包通道和启动方案，再点击“开始配置并启动”。程序会先备份已有 `game-dir.txt`，写入并复读核实游戏目录。
+7. NVIDIA 仅在需要修改 Shader Heap 时单独弹出一次 UAC；AMD 不执行 `nv-profile`。Series S／X 始终以普通权限启动。
+8. 首次启动请等待着色器编译达到 100%，不要把耗时编译直接当作闪退或死机。
+
+### 显卡与故障诊断
+
+程序使用 DXGI 的 64 位独立显存数值，不使用不可靠的 WMI 回退值猜测配置。NVIDIA 的 8–10 GB 通常使用 1024 MiB Shader Heap，12 GB 及以上通常使用 2048 MiB；AMD 需要匹配的 AMD FULL 包。Series S／X 按官方显存分档推荐，不保证每台电脑都不需要进一步排查。
+
+“错误码查询”支持十进制、十六进制、崩溃偏移和日志片段，并提供中英双语处理建议及官方来源。未知代码不会猜测原因；通用访问冲突不会自动套用 AMD 修复，程序也不会自动清缓存、删除设置或修改存档。
+
+“分析最新日志”只读取官方日志；“打包诊断日志”调用官方 `zip-logs`。分享日志包前请检查个人信息。
+
+### 当前验证范围
+
+当前版本为 v0.2.0 测试版。Windows 构建流程会先编译 EXE 并完成离线自检，再创建测试发布；NVIDIA／AMD 玩家实机测试仍然必要，程序暂未签名。普通开发提交不会自动创建 Release，只有明确的版本标签才会创建测试发布。
+
+反馈时请注明 Windows 版本、显卡型号与显存、驱动版本、LarpCity 版本、所选启动器、停止的步骤、退出代码及 `+0x…` 偏移。必要时附官方日志包，但请先检查并遮盖个人信息。

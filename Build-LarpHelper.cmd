@@ -4,6 +4,7 @@ cd /d "%~dp0"
 title Build LarpHelper
 
 set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+set "SOURCES=LarpHelper.cs MainForm.cs Localization.cs ProcessTools.cs Hardware.cs DiagnosticsCatalog.cs SelfTest.cs"
 if not exist "%CSC%" (
     echo C# compiler not found:
     echo %CSC%
@@ -13,10 +14,12 @@ if not exist "%CSC%" (
     exit /b 1
 )
 
-if not exist "LarpHelper.cs" (
-    echo LarpHelper.cs is missing.
-    pause
-    exit /b 1
+for %%F in (%SOURCES%) do (
+    if not exist "%%~F" (
+        echo Required source file is missing: %%~F
+        pause
+        exit /b 1
+    )
 )
 if not exist "LarpHelper.ico" (
     if not exist "LarpHelper.ico.b64" (
@@ -39,7 +42,7 @@ if not exist "app.manifest" (
 )
 
 echo Building LarpHelper.exe...
-"%CSC%" /nologo /utf8output /langversion:5 /target:winexe /platform:x64 /optimize+ /win32icon:"LarpHelper.ico" /win32manifest:"app.manifest" /out:"LarpHelper.exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll "LarpHelper.cs"
+"%CSC%" /nologo /utf8output /langversion:5 /target:winexe /platform:x64 /optimize+ /win32icon:"LarpHelper.ico" /win32manifest:"app.manifest" /out:"LarpHelper.exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll %SOURCES%
 
 if errorlevel 1 (
     echo.
@@ -51,7 +54,8 @@ if errorlevel 1 (
 echo.
 echo BUILD SUCCEEDED: %CD%\LarpHelper.exe
 echo.
-echo Players only need LarpHelper.exe beside the Larp and game folders.
+echo Players need only LarpHelper.exe, plus their own Larp runtime and game files.
+echo The runtime and game folders can be selected independently in valid local ASCII paths.
 echo Source files, this build script, the ICO and the manifest are not needed by players.
 pause
 exit /b 0
