@@ -105,7 +105,7 @@ The GitHub Actions workflow compiles on Windows and then runs:
 Start-Process -FilePath .\LarpHelper.exe -ArgumentList '/self-test:selftest.json' -Wait -PassThru
 ```
 
-The self-tests cover code conversion and aliases, unknown-code handling, bilingual resources, GPU recommendation rules, DXGI descriptor layout, path validation, and isolated `game-dir.txt` backup/write verification. They do **not** modify an NVIDIA driver profile or launch a game. Passing self-tests is not a substitute for real NVIDIA/AMD player testing. Version tags alone trigger a prerelease; ordinary development pushes do not publish a release.
+The self-tests cover code conversion and aliases, unknown-code handling, bilingual resources, GPU recommendation rules, DXGI descriptor layout, path validation, and isolated `game-dir.txt` backup/write verification. They do **not** modify an NVIDIA driver profile or launch a game. Passing self-tests is not a substitute for real NVIDIA/AMD player testing. After a successful main-branch build, the workflow publishes a prerelease only when `VERSION` names a version whose Release does not yet exist; ordinary changes that do not advance `VERSION` leave the published assets unchanged.
 
 ## 简体中文
 
@@ -132,6 +132,6 @@ The self-tests cover code conversion and aliases, unknown-code handling, bilingu
 
 ### 当前验证范围
 
-当前版本为 v0.2.0 测试版。Windows 构建流程会先编译 EXE 并完成离线自检，再创建测试发布；NVIDIA／AMD 玩家实机测试仍然必要，程序暂未签名。普通开发提交不会自动创建 Release，只有明确的版本标签才会创建测试发布。
+当前版本为 v0.2.0 测试版。Windows 构建流程会先编译 EXE 并完成离线自检，再创建测试发布；NVIDIA／AMD 玩家实机测试仍然必要，程序暂未签名。主分支构建成功后，只有 `VERSION` 指定了一个尚未发布的新版本时才会创建 Release；未推进版本号的普通修改不会改变已发布文件。
 
 反馈时请注明 Windows 版本、显卡型号与显存、驱动版本、LarpCity 版本、所选启动器、停止的步骤、退出代码及 `+0x…` 偏移。必要时附官方日志包，但请先检查并遮盖个人信息。
