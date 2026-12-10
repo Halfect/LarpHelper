@@ -47,12 +47,14 @@ jobs:
           $results = @(Get-Content .\selftest.json -Raw | ConvertFrom-Json)
           $results | Format-Table -AutoSize
           $failed = @($results | Where-Object { -not $_.Passed })
+          $failed | ForEach-Object { Write-Host "::error::Self-test '$($_.Name)' failed: $($_.Detail)" }
           if ($process.ExitCode -ne 0 -or $results.Count -eq 0 -or $failed.Count -gt 0) {
             throw "Self-tests failed: exit code $($process.ExitCode); total checks $($results.Count); failed checks $($failed.Count)"
           }
           Write-Host "All $($results.Count) offline self-tests passed."
 
       - name: Upload Windows artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: LarpHelper-windows-x64
