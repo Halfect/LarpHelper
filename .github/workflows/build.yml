@@ -21,9 +21,24 @@ jobs:
         run: certutil.exe -decode LarpHelper.ico.b64 LarpHelper.ico
 
       - name: Compile native WinForms EXE
-        shell: cmd
-        run: >-
-          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /utf8output /langversion:5 /target:winexe /platform:x64 /optimize+ /win32icon:LarpHelper.ico /win32manifest:app.manifest /out:LarpHelper.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll LarpHelper.cs MainForm.cs Localization.cs ProcessTools.cs Hardware.cs DiagnosticsCatalog.cs SelfTest.cs
+        shell: pwsh
+        run: |
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $arguments = @(
+            '/nologo', '/utf8output', '/langversion:5', '/target:winexe', '/platform:x64', '/optimize+',
+            '/win32icon:LarpHelper.ico', '/win32manifest:app.manifest', '/out:LarpHelper.exe',
+            '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
+            '/reference:System.Management.dll', '/reference:System.Web.Extensions.dll', '/reference:System.Windows.Forms.dll',
+            'LarpHelper.cs', 'MainForm.cs', 'Localization.cs', 'ProcessTools.cs', 'Hardware.cs', 'DiagnosticsCatalog.cs', 'SelfTest.cs'
+          )
+          $output = @(& $compiler @arguments 2>&1)
+          $exitCode = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($exitCode -ne 0) {
+            $output | ForEach-Object { Write-Host "::error::$($_)" }
+            if ($output.Count -eq 0) { Write-Host "::error::Compiler exited with code $exitCode and no diagnostic output." }
+            exit $exitCode
+          }
 
       - name: Run offline self-tests
         shell: pwsh
