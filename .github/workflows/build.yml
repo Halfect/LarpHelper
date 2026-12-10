@@ -22,7 +22,8 @@ jobs:
 
       - name: Compile native WinForms EXE
         shell: cmd
-        run: "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /utf8output /langversion:5 /target:winexe /platform:x64 /optimize+ /win32icon:LarpHelper.ico /win32manifest:app.manifest /out:LarpHelper.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll LarpHelper.cs
+        run: >-
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /utf8output /langversion:5 /target:winexe /platform:x64 /optimize+ /win32icon:LarpHelper.ico /win32manifest:app.manifest /out:LarpHelper.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll LarpHelper.cs
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
