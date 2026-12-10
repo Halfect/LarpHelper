@@ -6,6 +6,10 @@ An independent, single-EXE Windows helper for configuring and diagnosing a legal
 
 简体中文说明见下文。
 
+> **Player testing:** Real Windows 10/11 + NVIDIA/AMD results are needed. Follow the safe checklist and report one PC per comment in [v0.2.0 testing issue #1](https://github.com/Halfect/LarpHelper/issues/1). Review logs for personal information before sharing.
+>
+> **玩家测试：**正在征集 Windows 10／11、NVIDIA／AMD 实机结果。请按照[第二版测试招募帖 #1](https://github.com/Halfect/LarpHelper/issues/1)的步骤测试，每台电脑单独回复一条评论；分享日志前先检查个人信息。
+
 ## What this version changes
 
 - English is the default interface language. Use the language selector in the upper-right corner to switch to 简体中文; the selection and folder choices are remembered.
